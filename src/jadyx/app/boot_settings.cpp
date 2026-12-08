@@ -233,6 +233,12 @@ void ApplyBootConfig(const BootConfig& config, const BootSurface& surface, bool 
     // Set on every session: the settings outlive it, and the next game may have other choices.
     Settings::values.max_anisotropy.SetValue(config.anisotropy);
     Settings::values.use_docked_mode.SetValue(config.console_mode);
+    // Read by Settings::UpdateRescalingInfo when the renderer starts (video_core.cpp).
+    Settings::values.resolution_setup.SetValue(config.resolution);
+    WriteDiag(std::string{"graphics: internal resolution "} +
+              (config.resolution == Settings::ResolutionSetup::Res3_4X   ? "75%"
+               : config.resolution == Settings::ResolutionSetup::Res1_2X ? "50%"
+                                                                          : "100%"));
     WriteDiag("graphics: anisotropy " + std::to_string(static_cast<int>(config.anisotropy)) +
               ", ASTC top level " + (config.astc_drop_mip0 ? "dropped" : "kept") +
               ", texture cap " + std::to_string(config.texture_cap_mib) + " MiB, GPU accuracy " +

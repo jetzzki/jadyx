@@ -201,6 +201,8 @@ void Image::UploadMemoryImpl(ID3D12Resource* buffer, size_t base_offset, u8* map
     if (!CanTransfer() || copies.empty()) {
         return;
     }
+    // Guest data has the guest's size: write it there, then scale it again.
+    const ScopedGuestSize guest_size{*this};
     VideoCore::Perf::Add(VideoCore::Perf::Counter::TextureUploads, 1);
     VideoCore::Perf::Add(VideoCore::Perf::Counter::TextureUploadBytes, TransferBytes(copies));
     if (VideoCommon::FullCapture::Active()) {
@@ -432,6 +434,8 @@ void Image::DownloadMemory(std::span<ID3D12Resource*> buffers, std::span<size_t>
     if (!CanTransfer() || copies.empty() || level_bias != 0) {
         return;
     }
+    // The guest reads its own size back.
+    const ScopedGuestSize guest_size{*this};
     VideoCore::Perf::Add(VideoCore::Perf::Counter::TextureDownloads, 1);
     VideoCore::Perf::Add(VideoCore::Perf::Counter::TextureDownloadBytes, TransferBytes(copies));
     if (IsDepthStencilPlanar()) {
@@ -504,7 +508,8 @@ u64 Image::PlanGcDownload(std::span<const BufferImageCopy> copies,
     constexpr u64 Budget = 8ULL * 1024 * 1024;
     constexpr size_t MaxRegions = 256;
     const auto fallback = [&plan]() -> u64 { plan.clear(); return 0; };
-    if (!CanTransfer() || IsDepthStencilPlanar() || info.num_samples > 1 ||
+    // A rescaled image goes through DownloadMemory, which reads its guest-sized resource.
+    if (!CanTransfer() || IsRescaled() || IsDepthStencilPlanar() || info.num_samples > 1 ||
         format.copy_format != info.format || copies.empty()) return fallback();
     const auto desc = resource->GetDesc();
     u64 source_end = 0, tight_end = 0;

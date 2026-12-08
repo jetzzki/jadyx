@@ -39,6 +39,7 @@ void UseGameAdvancedGraphics(BootConfig& config, u64 program_id) {
     config.gpu_accuracy = advanced.gpu_accuracy;
     config.pso_workers = advanced.shader_workers;
     config.console_mode = advanced.console_mode;
+    if (!config.resolution_from_boot_cfg) config.resolution = advanced.resolution;
 }
 
 void ParseBootConfigFile(const std::string& install_path, BootConfig& config) {
@@ -575,6 +576,20 @@ void ParseBootConfigFile(const std::string& install_path, BootConfig& config) {
                 line.starts_with("pso_lend=") ||
                 line.starts_with("pso_blobs=")) {
                 parse_pipeline_key(line);
+                continue;
+            }
+            if (line.starts_with("resolution=")) {
+                // Internal resolution for this boot: 100, 75 or 50 (percent).
+                const std::string value = line.substr(11);
+                if (value == "100" || value == "75" || value == "50") {
+                    config.resolution = value == "75"   ? Settings::ResolutionSetup::Res3_4X
+                                        : value == "50" ? Settings::ResolutionSetup::Res1_2X
+                                                        : Settings::ResolutionSetup::Res1X;
+                    config.resolution_from_boot_cfg = true;
+                    WriteDiag("boot.cfg: internal resolution " + value + "%");
+                } else {
+                    WriteDiag("boot.cfg: unknown resolution '" + value + "', using the saved one");
+                }
                 continue;
             }
             if (line.starts_with("guest_swap") || line.starts_with("small_textures=") ||

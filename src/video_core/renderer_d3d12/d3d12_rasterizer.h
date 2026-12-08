@@ -140,8 +140,10 @@ public:
     /// A guest image the display can sample directly (see RendererD3D12::Composite).
     struct DisplayTexture {
         D3D12_CPU_DESCRIPTOR_HANDLE srv;
-        u32 width;
+        u32 width;  ///< texels of the resource sampled: the scaled size when it is scaled
         u32 height;
+        u32 guest_width; ///< the guest's size, which its crop rectangle is in
+        u32 guest_height;
     };
 
     /// The texture cache image holding the framebuffer at framebuffer_addr, transitioned for

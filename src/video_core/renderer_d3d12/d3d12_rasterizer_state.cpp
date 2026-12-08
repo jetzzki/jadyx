@@ -533,6 +533,9 @@ RasterizerD3D12::ViewportState RasterizerD3D12::ComputeViewports(
     std::array<D3D12_VIEWPORT, Maxwell::NumViewports>& viewports) const {
     const auto& regs = maxwell3d->regs;
     ViewportState state{};
+    // As vk_rasterizer.cpp GetViewportState: scaled targets get a scaled viewport.
+    const float rescale =
+        texture_cache.IsRescaling() ? Settings::values.resolution_info.up_factor : 1.0f;
     for (size_t index = 0; index < viewports.size(); ++index) {
         // Vulkan's viewport (vk_rasterizer.cpp GetViewportState), then D3D12's: a Vulkan viewport
         // of positive height maps NDC y = -1 to its top, a D3D12 one to its bottom, so those get
@@ -578,6 +581,13 @@ RasterizerD3D12::ViewportState RasterizerD3D12::ComputeViewports(
         }
         viewport.MinDepth = min_depth;
         viewport.MaxDepth = max_depth;
+        if (rescale != 1.0f) {
+            // Resolution scaling: the targets are rescale times the guest's size.
+            viewport.TopLeftX *= rescale;
+            viewport.TopLeftY *= rescale;
+            viewport.Width *= rescale;
+            viewport.Height *= rescale;
+        }
         viewport.TopLeftX = std::clamp(viewport.TopLeftX, -32768.0f, 32767.0f);
         viewport.TopLeftY = std::clamp(viewport.TopLeftY, -32768.0f, 32767.0f);
         viewport.Width = std::min(viewport.Width, 32767.0f - viewport.TopLeftX);
@@ -611,8 +621,16 @@ D3D12_RECT RasterizerD3D12::ScissorRect(size_t index) const {
     s32 max_y = lower_left ? clip_height - static_cast<s32>(src.min_y) : static_cast<s32>(src.max_y);
     min_y = std::clamp<s32>(min_y, 0, MAX_EXTENT);
     max_y = std::clamp<s32>(max_y, min_y, MAX_EXTENT);
-    const s32 min_x = std::clamp<s32>(static_cast<s32>(src.min_x), 0, MAX_EXTENT);
-    const s32 max_x = std::clamp<s32>(static_cast<s32>(src.max_x), min_x, MAX_EXTENT);
+    s32 min_x = std::clamp<s32>(static_cast<s32>(src.min_x), 0, MAX_EXTENT);
+    s32 max_x = std::clamp<s32>(static_cast<s32>(src.max_x), min_x, MAX_EXTENT);
+    if (texture_cache.IsRescaling()) {
+        // As vk_rasterizer.cpp GetScissorState: scaled targets get a scaled scissor.
+        const auto& resolution = Settings::values.resolution_info;
+        min_x = static_cast<s32>(resolution.ScaleUp(static_cast<u32>(min_x)));
+        max_x = static_cast<s32>(resolution.ScaleUp(static_cast<u32>(max_x)));
+        min_y = static_cast<s32>(resolution.ScaleUp(static_cast<u32>(min_y)));
+        max_y = static_cast<s32>(resolution.ScaleUp(static_cast<u32>(max_y)));
+    }
     return {min_x, min_y, max_x, max_y};
 }
 

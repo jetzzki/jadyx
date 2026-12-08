@@ -802,6 +802,18 @@ Image::Image(TextureCacheRuntime& runtime_, const VideoCommon::ImageInfo& info_,
     runtime->device.Get()->GetCopyableFootprints(&desc, 0, 1, 0, &footprint, nullptr, nullptr,
                                                  nullptr);
     footprint_format = footprint.Footprint.Format;
+
+    // Resolution scaling (d3d12_image_rescale.cpp) draws one 2D level into another: only
+    // single-sampled, single-layer 2D targets the guest format maps to directly. The texture
+    // cache leaves a framebuffer unscaled when any of its images cannot scale.
+    const bool target = (resource_flags & (D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET |
+                                           D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL)) != 0;
+    if (!target || is_msaa || info.type != ImageType::e2D || info.resources.layers != 1 ||
+        level_bias != 0 || format.converted || !format.supported || gpu_decoded ||
+        gpu_bc_decoded) {
+        info.rescaleable = false;
+        info.downscaleable = false;
+    }
 }
 
 Image::Image(const VideoCommon::NullImageParams& params) : VideoCommon::ImageBase{params} {}
@@ -841,6 +853,10 @@ void Image::ReleaseResources() {
     reinterpreted_sync = {};
     guest_blocks.reset();
     depth_feedback.reset();
+    if (runtime && alt_resource) {
+        runtime->texture_allocator.DeferRelease(
+            {std::move(alt_resource), std::move(alt_allocation), alt_allocation != nullptr});
+    }
 }
 
 Image& Image::operator=(Image&& other) noexcept {
@@ -889,6 +905,10 @@ Image& Image::operator=(Image&& other) noexcept {
         reinterpreted_states = other.reinterpreted_states;
         reinterpreted_snapshots = std::move(other.reinterpreted_snapshots);
         reinterpreted_sync = std::exchange(other.reinterpreted_sync, {});
+        alt_resource = std::move(other.alt_resource);
+        alt_allocation = std::move(other.alt_allocation);
+        alt_state = other.alt_state;
+        logged_scale_failure = other.logged_scale_failure;
     }
     return *this;
 }

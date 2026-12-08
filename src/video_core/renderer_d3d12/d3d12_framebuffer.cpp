@@ -145,6 +145,12 @@ void TextureCacheRuntime::FinishCompatibleDrawTargets(const Framebuffer& framebu
 Framebuffer::Framebuffer(TextureCacheRuntime& runtime, std::span<ImageView*, NUM_RT> color_buffers,
                          ImageView* depth_buffer, const VideoCommon::RenderTargets& key)
     : extent{key.size}, is_rescaled{key.is_rescaled} {
+    if (is_rescaled) {
+        // Resolution scaling: the views name the scaled resources (Image::ScaleUp).
+        const auto& resolution = Settings::values.resolution_info;
+        extent.width = std::max(1U, resolution.ScaleUp(extent.width));
+        extent.height = std::max(1U, resolution.ScaleUp(extent.height));
+    }
     // Slot i is guest render target i, as in the Vulkan render pass and the pipeline's RTVFormats
     // (fragment output i writes render target i; rt_control's mapping is not applied).
     colors.fill(runtime.NullRenderTarget());

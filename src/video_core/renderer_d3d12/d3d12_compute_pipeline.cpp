@@ -11,6 +11,7 @@
 #include "common/bug_tracker.h"
 #include "common/cityhash.h"
 #include "common/logging.h"
+#include "common/settings.h"
 #include "common/stall_watch.h"
 #include "video_core/gpu_thread.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
@@ -268,8 +269,38 @@ void ComputePipeline::Configure(const ComputeBindContext& context, PipelineBindi
     out.resource_table = queue.Table();
     out.integer_samplers = integer_samplers.Upload(buffer_cache);
 
-    // No resolution scaling yet.
+    // Resolution scaling: one bit per texture and image descriptor whose image is scaled, as
+    // the Vulkan backend's RescalingPushConstant (compute has no down factor).
     ResetPushConstants(out.push_constants);
+    if (Settings::values.resolution_info.active) {
+        using namespace Shader::Backend::SPIRV;
+        constexpr u32 texture_word = RESCALING_LAYOUT_WORDS_OFFSET / sizeof(u32);
+        constexpr u32 image_word = texture_word + NUM_TEXTURE_SCALING_WORDS;
+        const ImageViewInOut* scale_it = views.data();
+        scale_it += Shader::NumDescriptors(info.texture_buffer_descriptors);
+        scale_it += Shader::NumDescriptors(info.image_buffer_descriptors);
+        u32 bit = 0;
+        for (const auto& desc : info.texture_descriptors) {
+            bool scaled = false;
+            for (u32 index = 0; index < desc.count; ++index) {
+                scaled |= texture_cache.IsRescaling(texture_cache.GetImageView((scale_it++)->id));
+            }
+            if (scaled && bit < NUM_TEXTURE_SCALING_WORDS * 32) {
+                out.push_constants[texture_word + bit / 32] |= 1u << (bit % 32);
+            }
+            ++bit;
+        }
+        bit = 0;
+        for (const auto& desc : info.image_descriptors) {
+            const bool scaled = desc.count > 0 &&
+                texture_cache.IsRescaling(texture_cache.GetImageView(scale_it->id));
+            scale_it += desc.count;
+            if (scaled && bit < NUM_IMAGE_SCALING_WORDS * 32) {
+                out.push_constants[image_word + bit / 32] |= 1u << (bit % 32);
+            }
+            ++bit;
+        }
+    }
 }
 
 void ComputePipeline::Build() {

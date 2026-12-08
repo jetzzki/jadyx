@@ -629,6 +629,7 @@ if (ENABLE_D3D12)
         renderer_d3d12/d3d12_depth_stencil_transfer.cpp
         renderer_d3d12/d3d12_framebuffer.cpp
         renderer_d3d12/d3d12_image_copy_blit.cpp
+        renderer_d3d12/d3d12_image_rescale.cpp
         renderer_d3d12/d3d12_image_transfer.cpp
         renderer_d3d12/d3d12_image_view.cpp
         renderer_d3d12/d3d12_srv_compatibility.h

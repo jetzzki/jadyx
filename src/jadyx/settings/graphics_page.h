@@ -23,7 +23,8 @@ namespace Jadyx {
 
 enum class GraphicsRow : std::size_t {
     Upscaling, FrameGen, Shaders, GpuFence, AsyncRecord, CpuWriteQueue, GpuFastPaths, FixedCoreMap, AstcArrayCap, GuestClock, ExactGpuReads,
-    Anisotropy, TextureQuality, TextureMemory, GpuAccuracy, ShaderWorkers, ConsoleMode, ResetAdvanced,
+    Anisotropy, TextureQuality, TextureMemory, GpuAccuracy, ShaderWorkers, ConsoleMode, InternalResolution,
+    ResetAdvanced,
     Count,
 };
 inline constexpr std::size_t GraphicsRowCount = static_cast<std::size_t>(GraphicsRow::GuestClock);
@@ -45,7 +46,8 @@ inline constexpr std::size_t GraphicsSectionCount = 4;
 /// A section's rows in the order shown, the game-only ones included.
 inline std::span<const GraphicsRow> GraphicsSectionAllRows(GraphicsSection section) {
     using R = GraphicsRow;
-    static constexpr R image[]{R::Upscaling, R::FrameGen, R::Anisotropy, R::ConsoleMode};
+    static constexpr R image[]{R::Upscaling, R::FrameGen, R::Anisotropy, R::ConsoleMode,
+                               R::InternalResolution};
     static constexpr R performance[]{R::Shaders,      R::ShaderWorkers, R::GuestClock,  R::AsyncRecord,
                                      R::GpuFastPaths, R::CpuWriteQueue, R::FixedCoreMap};
     static constexpr R fixes[]{R::GpuFence, R::GpuAccuracy, R::ExactGpuReads, R::AstcArrayCap};
@@ -231,6 +233,7 @@ inline bool ChangeGameGraphicsRow(GameGraphics& game, GraphicsRow row, GraphicsI
     case GraphicsRow::GpuAccuracy: advanced.gpu_accuracy = StepAdvanced(advanced.gpu_accuracy, SelectableGpuAccuracy(), back); return true;
     case GraphicsRow::ShaderWorkers: advanced.shader_workers = StepAdvanced(advanced.shader_workers, SelectableShaderWorkers(), back); return true;
     case GraphicsRow::ConsoleMode: advanced.console_mode = StepAdvanced(advanced.console_mode, SelectableConsoleModes(), back); return true;
+    case GraphicsRow::InternalResolution: advanced.resolution = StepAdvanced(advanced.resolution, SelectableResolutions(), back); return true;
     case GraphicsRow::ResetAdvanced:
         // Only A: moving along the row must not wipe the choices.
         if (input != GraphicsInput::Confirm || advanced == GameAdvancedGraphics{}) return false;
@@ -307,6 +310,7 @@ inline I18n::Text GraphicsRowTitle(GraphicsRow row) {
     case GraphicsRow::GpuAccuracy: return Text::AdvancedGpuAccuracy;
     case GraphicsRow::ShaderWorkers: return Text::AdvancedShaderWorkers;
     case GraphicsRow::ConsoleMode: return Text::AdvancedConsoleMode;
+    case GraphicsRow::InternalResolution: return Text::AdvancedResolution;
     case GraphicsRow::ResetAdvanced: return Text::AdvancedReset;
     default: return Text::Upscaling;
     }
@@ -337,6 +341,7 @@ inline std::optional<GraphicsGainCost> GraphicsRowGainCost(GraphicsRow row) {
     case GraphicsRow::GpuAccuracy: return G{Text::AdvancedGpuAccuracyGain, Text::AdvancedGpuAccuracyCost};
     case GraphicsRow::ShaderWorkers: return G{Text::AdvancedShaderWorkersGain, Text::AdvancedShaderWorkersCost};
     case GraphicsRow::ConsoleMode: return G{Text::AdvancedConsoleModeGain, Text::AdvancedConsoleModeCost};
+    case GraphicsRow::InternalResolution: return G{Text::AdvancedResolutionGain, Text::AdvancedResolutionCost};
     case GraphicsRow::ResetAdvanced:
     case GraphicsRow::Count: break;
     }
@@ -389,6 +394,12 @@ inline std::wstring AdvancedRowValue(const GameAdvancedGraphics& advanced, Graph
     case GraphicsRow::ShaderWorkers: return number(advanced.shader_workers, L"");
     case GraphicsRow::ConsoleMode:
         return text(advanced.console_mode == Settings::ConsoleMode::Handheld ? Text::AdvancedHandheld : Text::AdvancedDocked);
+    case GraphicsRow::InternalResolution:
+        switch (advanced.resolution) {
+        case Settings::ResolutionSetup::Res3_4X: return L"75%";
+        case Settings::ResolutionSetup::Res1_2X: return L"50%";
+        default: return L"100%";
+        }
     default: return {};
     }
 }

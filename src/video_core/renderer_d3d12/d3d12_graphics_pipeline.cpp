@@ -22,6 +22,7 @@
 #include "common/cityhash.h"
 #include "common/fs/path_util.h"
 #include "common/logging.h"
+#include "common/settings.h"
 #include "common/stall_watch.h"
 #include "common/thread_cpu_time.h"
 #include "video_core/diagnostics/full_capture.h"
@@ -1574,9 +1575,50 @@ void GraphicsPipeline::Configure(bool is_indexed, const PipelineBindContext& con
         (mirror_border_masks[0] | mirror_border_masks[1]) != 0 && dynamic.shader_mirror_border == 0;
     lap.Lap(VideoCore::Perf::Counter::DrawSamplersNs);
 
-    // Push constants: no resolution scaling yet (all rescaling bits clear, down factor 1), then
-    // the render area, which shares the first words exactly as in the Vulkan backend.
+    // Push constants: the resolution scaling words (vk pipeline_helper.h RescalingPushConstant:
+    // one bit per texture and per image descriptor, in binding order across the stages, set when
+    // its image is scaled; the down factor when the targets are), then the render area, which
+    // shares the first words exactly as in the Vulkan backend.
     ResetPushConstants(out.push_constants);
+    if (Settings::values.resolution_info.active) {
+        using namespace Shader::Backend::SPIRV;
+        constexpr u32 texture_word = RESCALING_LAYOUT_WORDS_OFFSET / sizeof(u32);
+        constexpr u32 image_word = texture_word + NUM_TEXTURE_SCALING_WORDS;
+        u32 texture_bit = 0;
+        u32 image_bit = 0;
+        const ImageViewInOut* scale_it = views.data();
+        for (size_t stage = 0; stage < NUM_STAGES; ++stage) {
+            if (!HasStage(stage)) {
+                continue;
+            }
+            const StageBindings& stage_info = *stage_infos[stage];
+            scale_it += stage_info.num_buffer_views;
+            for (const auto& desc : stage_info.texture_descriptors) {
+                bool scaled = false;
+                for (u32 index = 0; index < desc.count; ++index) {
+                    scaled |= texture_cache.IsRescaling(texture_cache.GetImageView((scale_it++)->id));
+                }
+                if (scaled && texture_bit < NUM_TEXTURE_SCALING_WORDS * 32) {
+                    out.push_constants[texture_word + texture_bit / 32] |= 1u << (texture_bit % 32);
+                }
+                ++texture_bit;
+            }
+            for (const auto& desc : stage_info.image_descriptors) {
+                const bool scaled = desc.count > 0 &&
+                    texture_cache.IsRescaling(texture_cache.GetImageView(scale_it->id));
+                scale_it += desc.count;
+                if (scaled && image_bit < NUM_IMAGE_SCALING_WORDS * 32) {
+                    out.push_constants[image_word + image_bit / 32] |= 1u << (image_bit % 32);
+                }
+                ++image_bit;
+            }
+        }
+        if (texture_cache.IsRescaling()) {
+            constexpr u32 down_factor_word = RESCALING_LAYOUT_DOWN_FACTOR_OFFSET / sizeof(u32);
+            out.push_constants[down_factor_word] =
+                std::bit_cast<u32>(Settings::values.resolution_info.down_factor);
+        }
+    }
     if (uses_render_area) {
         out.push_constants[0] = std::bit_cast<u32>(static_cast<f32>(regs.surface_clip.width));
         out.push_constants[1] = std::bit_cast<u32>(static_cast<f32>(regs.surface_clip.height));

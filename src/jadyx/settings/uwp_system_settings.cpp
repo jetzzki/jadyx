@@ -245,6 +245,7 @@ GameGraphics LoadGameGraphics(std::uint64_t program_id) {
         load(L"gpu_accuracy", advanced.gpu_accuracy, SelectableGpuAccuracy());
         load(L"workers", advanced.shader_workers, SelectableShaderWorkers());
         load(L"console_mode", advanced.console_mode, SelectableConsoleModes());
+        load(L"resolution", advanced.resolution, SelectableResolutions());
         const auto full_textures = GameGraphicsKey(L"full_textures", program_id);
         if (values.HasKey(full_textures)) advanced.full_textures = winrt::unbox_value<bool>(values.Lookup(full_textures));
     } catch (...) { /* A missing or invalid value follows Settings > Graphics. */ }
@@ -278,6 +279,7 @@ bool SaveGameGraphics(std::uint64_t program_id, const GameGraphics& graphics) {
         save(L"gpu_accuracy", advanced.gpu_accuracy, defaults.gpu_accuracy);
         save(L"workers", advanced.shader_workers, defaults.shader_workers);
         save(L"console_mode", advanced.console_mode, defaults.console_mode);
+        save(L"resolution", advanced.resolution, defaults.resolution);
         save(L"full_textures", advanced.full_textures, defaults.full_textures);
         return true;
     } catch (...) { return false; }

@@ -480,6 +480,10 @@ struct BootConfig {
     /// A game's advanced graphics; there is no boot.cfg key.
     Settings::AnisotropyMode anisotropy{Settings::AnisotropyMode::Default};
     Settings::ConsoleMode console_mode{Settings::ConsoleMode::Docked};
+    /// The game's internal resolution (GameAdvancedGraphics::resolution); boot.cfg
+    /// "resolution=100|75|50" overrides it for this boot.
+    Settings::ResolutionSetup resolution{Settings::ResolutionSetup::Res1X};
+    bool resolution_from_boot_cfg{};
     Settings::DmaAccuracy dma_accuracy{Settings::DmaAccuracy::Default};
     /// Legacy setting for backends with draw-skipping async shaders. D3D12 always preserves
     /// dependent draws, while preparing DXIL/PSOs on workers regardless of this setting.

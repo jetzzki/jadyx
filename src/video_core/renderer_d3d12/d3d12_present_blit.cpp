@@ -172,7 +172,8 @@ bool RendererD3D12::CompositeLayers(std::span<const Tegra::FramebufferConfig> fr
             .width = texture->width,
             .height = texture->height,
             // Same crop and flips as the Vulkan presenter (Tegra::NormalizeCrop).
-            .crop = Tegra::NormalizeCrop(framebuffer, texture->width, texture->height),
+            .crop = Tegra::NormalizeCrop(framebuffer, texture->guest_width,
+                                         texture->guest_height),
             .blending = framebuffer.blending,
         });
     }

@@ -1158,10 +1158,18 @@ std::optional<RasterizerD3D12::DisplayTexture> RasterizerD3D12::AccelerateDispla
         return std::nullopt;
     }
     image_view->TransitionImage(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    // Resolution scaling: the view names the scaled resource (Image::ScaleUp). The presenter
+    // and FSR size their passes from it; the crop stays in guest texels.
+    const auto& resolution = Settings::values.resolution_info;
+    const bool rescaled = scaled && image_view->IsRescaled();
     return DisplayTexture{
         .srv = image_view->Handle(Shader::TextureType::Color2D),
-        .width = image_view->size.width,
-        .height = image_view->size.height,
+        .width = rescaled ? std::max(1U, resolution.ScaleUp(image_view->size.width))
+                          : image_view->size.width,
+        .height = rescaled ? std::max(1U, resolution.ScaleUp(image_view->size.height))
+                           : image_view->size.height,
+        .guest_width = image_view->size.width,
+        .guest_height = image_view->size.height,
     };
 }
 

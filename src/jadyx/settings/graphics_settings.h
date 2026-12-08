@@ -112,6 +112,10 @@ struct GameAdvancedGraphics {
     Settings::GpuAccuracy gpu_accuracy{Settings::GpuAccuracy::High};
     std::uint32_t shader_workers{}; ///< 0: the app's own.
     Settings::ConsoleMode console_mode{Settings::ConsoleMode::Docked};
+    /// Resolution scaling of the game's render targets (Image::ScaleUp in the D3D12 renderer):
+    /// 100% is the guest's own size. Below it the GPU draws fewer pixels and the upscaler (FSR)
+    /// brings the image back to the screen. Read when the game starts.
+    Settings::ResolutionSetup resolution{Settings::ResolutionSetup::Res1X};
 
     bool operator==(const GameAdvancedGraphics&) const = default;
 };
@@ -140,6 +144,14 @@ inline std::span<const Settings::GpuAccuracy> SelectableGpuAccuracy() {
 
 inline std::span<const std::uint32_t> SelectableShaderWorkers() {
     static constexpr std::array<std::uint32_t, 6> values{0, 1, 2, 4, 6, 8};
+    return values;
+}
+
+/// Only below 100%: above it every scaled target needs more of the 5 GiB the app has.
+inline std::span<const Settings::ResolutionSetup> SelectableResolutions() {
+    using Settings::ResolutionSetup;
+    static constexpr std::array values{ResolutionSetup::Res1X, ResolutionSetup::Res3_4X,
+                                       ResolutionSetup::Res1_2X};
     return values;
 }
 

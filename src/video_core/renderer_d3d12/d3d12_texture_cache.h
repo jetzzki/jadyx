@@ -465,9 +465,16 @@ public:
     ID3D12Resource* DiagnosticSliceArray() const noexcept { return slice_array.Get(); }
     ID3D12Resource* DiagnosticVolume() const noexcept { return volume.Get(); }
     ID3D12Resource* DiagnosticCube() const noexcept { return cube.Get(); }
-    bool IsRescaled() const noexcept { return false; }
-    bool ScaleUp(bool = false) { return false; }
-    bool ScaleDown(bool = false) { return false; }
+    /// Resolution scaling (Settings::values.resolution_info): the image keeps a second resource
+    /// at the scaled size and `resource` names the one in use. ScaleUp makes the scaled one
+    /// current, ScaleDown the guest-sized one; both copy the contents across unless `ignore`.
+    /// Transfers, readbacks and relocation always work on the guest-sized resource
+    /// (ScopedGuestSize).
+    [[nodiscard]] bool IsRescaled() const noexcept {
+        return True(flags & VideoCommon::ImageFlagBits::Rescaled);
+    }
+    bool ScaleUp(bool ignore = false);
+    bool ScaleDown(bool ignore = false);
 
     /// 2D array holding the depth slices of this 3D image, for shaders that sample it as a 2D
     /// array (Vulkan's 2D_ARRAY_COMPATIBLE views; D3D12 has no such view, and a 3D SRV where the
@@ -667,6 +674,47 @@ private:
     /// between snapshots.
     ReinterpretedArray reinterpreted_snapshots;
     ReinterpretSync reinterpreted_sync;
+
+    /// The resource that is not current (see ScaleUp): the guest-sized one while rescaled, the
+    /// scaled one otherwise (null until the first ScaleUp).
+    ComPtr<ID3D12Resource> alt_resource;
+    std::shared_ptr<TextureResourceAllocator::Allocation> alt_allocation;
+    D3D12_RESOURCE_STATES alt_state{D3D12_RESOURCE_STATE_COMMON};
+    bool logged_scale_failure{};
+    /// Swaps resource and alt_resource (with their state and allocation), then copies the
+    /// contents unless ignore. drop_derived releases the copies made from the current resource
+    /// first (the texture cache's ScaleUp/ScaleDown, which also drop the image's views); a
+    /// ScopedGuestSize keeps them, since views may still name them, and only writes back a
+    /// reinterpreted copy that is ahead.
+    bool SwapScaled(bool to_scaled, bool ignore, bool drop_derived = true);
+    /// Draws every level and layer of alt_resource into resource, rescaled.
+    bool BlitScaled(bool to_scaled);
+    /// Writes back and releases the copies made from the current resource (slice array, volume,
+    /// cube, reinterpreted copies, depth feedback): they have its size and are made again on use.
+    void DropDerivedCopies();
+
+public:
+    /// Makes the guest-sized resource current for the scope (contents copied back) and restores
+    /// the scaled one after it (contents copied again), for code that sizes copies by `info`.
+    class ScopedGuestSize {
+    public:
+        explicit ScopedGuestSize(Image& image_) : image{image_}, was_rescaled{image_.IsRescaled()} {
+            if (was_rescaled) {
+                was_rescaled = image.SwapScaled(false, false, false);
+            }
+        }
+        ~ScopedGuestSize() {
+            if (was_rescaled) {
+                image.SwapScaled(true, false, false);
+            }
+        }
+        ScopedGuestSize(const ScopedGuestSize&) = delete;
+        ScopedGuestSize& operator=(const ScopedGuestSize&) = delete;
+
+    private:
+        Image& image;
+        bool was_rescaled;
+    };
 };
 
 class ImageView : public VideoCommon::ImageViewBase {
