@@ -296,6 +296,9 @@ jobs:
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($base64))
           $params = @{
               Release     = $true
+              # Fork build: its own identity (Jadyx Canary) so it installs next to the official
+              # Jadyx, signed with this fork's certificate, without touching its data.
+              Canary      = $true
               PfxPath     = $pfx
               SpirvToDxil = Join-Path $env:RUNNER_TEMP "mesa\spirv_to_dxil.dll"
           }
